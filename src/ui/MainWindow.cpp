@@ -18,7 +18,9 @@
 #include "../monitoring/windows/MemoryInfoReader.h"
 #include "../monitoring/windows/CpuTopologyReader.h"
 #include "../monitoring/windows/CpuFrequencyReader.h"
+#include "../monitoring/windows/NetworkInterfaceReader.h"
 #include "../monitoring/windows/ProcessListReader.h"
+#include "../monitoring/NetworkRate.h"
 
 namespace {
     constexpr double bytesPerGiB = 1073741824.0;
@@ -50,8 +52,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* tabs = new QTabWidget(this);
     tabs->addTab(centralWidget, "Overview");
 
-    auto* processView = new QTableView(this);
+    auto* processView = new QTableView(tabs);
     tabs->addTab(processView, "Processes");
+
+    networkTable_ = new QTableWidget(0, 3, tabs);
+    networkTable_->setHorizontalHeaderLabels(
+        {"Interface", "Receive (KiB/s)", "Send (KiB/s)"});
+    networkTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    tabs->addTab(networkTable_, "Network");
 
     processModel_ = new ProcessTableModel(processView);
     processView->setModel(processModel_);
@@ -102,6 +110,7 @@ void MainWindow::updateDynamicMetrics() {
     updateLogicalCpuUsage(errors);
     updateCpuFrequency(errors);
     updateProcessList(errors);
+    updateNetworkUsage(errors);
 
     if (errors.isEmpty()) {
         statusBar()->clearMessage();
@@ -203,6 +212,49 @@ void MainWindow::updateProcessList(QStringList& errors) {
         processModel_->setProcesses(readProcesses());
     } catch (const std::system_error& e) {
         errors.append(formatError("Processes: %1 (Win32 0x%2)", e));
+    }
+}
+
+void MainWindow::updateNetworkUsage(QStringList &errors) {
+    try {
+        const NetworkSnapshot currentSnapshot{std::chrono::steady_clock::now(), readNetworkInterfaces()};
+        const auto& interfaces = currentSnapshot.interfaces;
+
+        auto setUndefined = [&](const int r) {
+            networkTable_->setItem(r, 1, new QTableWidgetItem("N/A"));
+            networkTable_->setItem(r, 2, new QTableWidgetItem("N/A"));
+        };
+
+        networkTable_->setRowCount(interfaces.size());
+        for (int i = 0; i < interfaces.size(); ++i) {
+            networkTable_->setItem(i, 0,
+                new QTableWidgetItem(QString::fromStdWString(interfaces[i].name)));
+            if (!previousNetworkSnapshot_) {
+                setUndefined(i);
+                continue;
+            }
+
+            auto it = std::ranges::find(previousNetworkSnapshot_->interfaces,
+                interfaces[i].luid, &NetworkInterfaceCounters::luid);
+            if (it == previousNetworkSnapshot_->interfaces.end()) {
+                setUndefined(i);
+                continue;
+            }
+
+            const auto elapsed = currentSnapshot.sampledAt - previousNetworkSnapshot_->sampledAt;
+            const auto networkRate = calculateNetworkRate(
+                previousNetworkSnapshot_->interfaces[i], interfaces[i], elapsed);
+
+            networkTable_->setItem(i, 1, new QTableWidgetItem(
+                QString::number(networkRate->receivedBytesPerSecond / 1024.0, 'f', 1)));
+            networkTable_->setItem(i, 2, new QTableWidgetItem(
+                QString::number(networkRate->sentBytesPerSecond / 1024.0, 'f', 1)));
+        }
+
+        previousNetworkSnapshot_ = currentSnapshot;
+    }
+    catch (const std::system_error& e) {
+        errors.append(formatError("Network: %1 (Win32 0x%2)", e));
     }
 }
 

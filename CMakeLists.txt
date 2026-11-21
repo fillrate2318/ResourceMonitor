@@ -30,6 +30,11 @@ add_executable(ResourceMonitor src/main.cpp
         src/monitoring/windows/CpuFrequencyReader.cpp
         src/monitoring/windows/ProcessListReader.h
         src/monitoring/windows/ProcessListReader.cpp
+        src/monitoring/NetworkInterfaceCounters.h
+        src/monitoring/NetworkRate.h
+        src/monitoring/NetworkRate.cpp
+        src/monitoring/windows/NetworkInterfaceReader.h
+        src/monitoring/windows/NetworkInterfaceReader.cpp
         src/ui/ProcessTableModel.cpp
         src/ui/ProcessTableModel.h
 )
@@ -38,6 +43,7 @@ target_link_libraries(ResourceMonitor PRIVATE
         Qt6::Widgets Qt6::Core
         pdh
         PowrProf
+        Iphlpapi
 )
 
 enable_testing()
@@ -45,6 +51,7 @@ enable_testing()
 add_executable(MonitoringTests tests/MonitoringTests.cpp
         src/monitoring/CpuUsage.cpp
         src/monitoring/MemoryUsage.cpp
+        src/monitoring/NetworkRate.cpp
         src/monitoring/ProcessInfo.h
 )
 

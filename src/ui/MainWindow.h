@@ -6,6 +6,12 @@
 #include <QMainWindow>
 
 #include "../monitoring/windows/LogicalCpuUsageReader.h"
+#include "../monitoring/NetworkInterfaceCounters.h"
+
+struct NetworkSnapshot {
+    std::chrono::steady_clock::time_point sampledAt;
+    std::vector<NetworkInterfaceCounters> interfaces;
+};
 
 class QLabel;
 class QTableWidget;
@@ -24,11 +30,14 @@ private:
     void updateLogicalCpuUsage(QStringList& errors);
     void updateCpuFrequency(QStringList& errors);
     void updateProcessList(QStringList& errors);
+    void updateNetworkUsage(QStringList& errors);
 
     QString formatError(const char* format, const std::system_error& e) const;
     void setCpuNotAvailable();
 
     std::unique_ptr<LogicalCpuUsageReader> cpuUsageReader_;
+
+    std::optional<NetworkSnapshot> previousNetworkSnapshot_;
 
     QLabel* cpuLabel_ = nullptr;
     QLabel* cpuTopologyLabel_ = nullptr;
@@ -38,6 +47,7 @@ private:
     ProcessTableModel* processModel_ = nullptr;
 
     QTableWidget* logicalCpuTable_ = nullptr;
+    QTableWidget* networkTable_ = nullptr;
 
     QTimer* timer_ = nullptr;
 

@@ -1,3 +1,4 @@
+#include <chrono>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -5,6 +6,7 @@
 
 #include "monitoring/CpuUsage.h"
 #include "monitoring/MemoryUsage.h"
+#include "monitoring/NetworkRate.h"
 
 namespace {
     struct CpuUsageTestCase {
@@ -105,6 +107,66 @@ namespace {
     };
 }
 
+namespace {
+    using namespace std::chrono_literals;
+
+    struct NetworkRateTestCase {
+        const char* name;
+        NetworkInterfaceCounters previous;
+        NetworkInterfaceCounters current;
+        std::chrono::steady_clock::duration elapsed;
+        std::optional<NetworkRate> expected;
+    };
+
+    bool testNetworkRate(const NetworkRateTestCase& testCase) {
+        const auto actual = calculateNetworkRate(testCase.previous, testCase.current, testCase.elapsed);
+
+        if (!testCase.expected) {
+            if (!actual) {
+                return true;
+            }
+            std::cerr << "FAIL: " << testCase.name << ": expected nullopt\n";
+            return false;
+        }
+
+        if (!actual) {
+            std::cerr << "FAIL: " << testCase.name << ": expected a rate, got nullopt\n";
+            return false;
+        }
+
+        if (actual->receivedBytesPerSecond != testCase.expected->receivedBytesPerSecond
+            || actual->sentBytesPerSecond != testCase.expected->sentBytesPerSecond) {
+            std::cerr << "FAIL: " << testCase.name
+                << ": expected " << testCase.expected->receivedBytesPerSecond
+                << " received and " << testCase.expected->sentBytesPerSecond << " sent B/s, got "
+                << actual->receivedBytesPerSecond << " received and "
+                << actual->sentBytesPerSecond << " sent B/s\n";
+            return false;
+        }
+
+        return true;
+    }
+
+    const NetworkRateTestCase networkRateCases[] = {
+        {"Traffic over half a second", {1, L"Ethernet", 100, 400}, {1, L"Ethernet", 4196, 1424},
+            500ms, NetworkRate{8192.0, 2048.0}},
+        {"No traffic", {1, L"Ethernet", 100, 400}, {1, L"Ethernet", 100, 400},
+            1s, NetworkRate{0.0, 0.0}},
+        {"Received counter decreased", {1, L"Ethernet", 100, 400}, {1, L"Ethernet", 99, 500},
+            1s, std::nullopt},
+        {"Sent counter decreased", {1, L"Ethernet", 100, 400}, {1, L"Ethernet", 200, 399},
+            1s, std::nullopt},
+        {"Zero network interval", {1, L"Ethernet", 100, 400}, {1, L"Ethernet", 200, 500},
+            0s, std::nullopt},
+        {"Negative network interval", {1, L"Ethernet", 100, 400}, {1, L"Ethernet", 200, 500},
+            -1s, std::nullopt},
+        {"Different interface", {1, L"Ethernet", 100, 400}, {2, L"Ethernet", 200, 500},
+            1s, std::nullopt},
+        {"Small delta in a large counter", {1, L"Ethernet", 1ull << 63, 0},
+            {1, L"Ethernet", (1ull << 63) + 1, 1}, 2s, NetworkRate{0.5, 0.5}},
+    };
+}
+
 int main() {
     int failed = 0;
 
@@ -116,6 +178,12 @@ int main() {
 
     for (const auto& testCase : memoryUsageCases) {
         if (!testMemoryUsage(testCase)) {
+            failed++;
+        }
+    }
+
+    for (const auto& testCase : networkRateCases) {
+        if (!testNetworkRate(testCase)) {
             failed++;
         }
     }
