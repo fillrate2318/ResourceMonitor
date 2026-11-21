@@ -14,6 +14,7 @@ struct NetworkSnapshot {
 };
 
 class QLabel;
+class QCheckBox;
 class QTableWidget;
 class ProcessTableModel;
 class QTimer;
@@ -31,6 +32,7 @@ private:
     void updateCpuFrequency(QStringList& errors);
     void updateProcessList(QStringList& errors);
     void updateNetworkUsage(QStringList& errors);
+    void applyNetworkFilter(bool showAll);
 
     QString formatError(const char* format, const std::system_error& e) const;
     void setCpuNotAvailable();
@@ -48,6 +50,7 @@ private:
 
     QTableWidget* logicalCpuTable_ = nullptr;
     QTableWidget* networkTable_ = nullptr;
+    QCheckBox* showAllNetworkInterfaces_ = nullptr;
 
     QTimer* timer_ = nullptr;
 

@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <system_error>
+#include <utility>
 
+#include <QCheckBox>
 #include <QLabel>
 #include <QTimer>
 #include <QStatusBar>
@@ -24,6 +26,14 @@
 
 namespace {
     constexpr double bytesPerGiB = 1073741824.0;
+
+    QString formatNetworkRate(double bytesPerSecond) {
+        const double kibibytesPerSecond = bytesPerSecond / 1024.0;
+        if (kibibytesPerSecond > 0.0 && kibibytesPerSecond < 0.1) {
+            return QStringLiteral("<0.1");
+        }
+        return QString::number(kibibytesPerSecond, 'f', 1);
+    }
 }
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
@@ -55,11 +65,18 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* processView = new QTableView(tabs);
     tabs->addTab(processView, "Processes");
 
-    networkTable_ = new QTableWidget(0, 3, tabs);
+    auto* networkTab = new QWidget(tabs);
+    auto* networkLayout = new QVBoxLayout(networkTab);
+    showAllNetworkInterfaces_ = new QCheckBox("Show all interfaces", networkTab);
+    networkLayout->addWidget(showAllNetworkInterfaces_);
+
+    networkTable_ = new QTableWidget(0, 3, networkTab);
     networkTable_->setHorizontalHeaderLabels(
         {"Interface", "Receive (KiB/s)", "Send (KiB/s)"});
     networkTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    tabs->addTab(networkTable_, "Network");
+    networkLayout->addWidget(networkTable_, 1);
+    tabs->addTab(networkTab, "Network");
+    connect(showAllNetworkInterfaces_, &QCheckBox::toggled, this, &MainWindow::applyNetworkFilter);
 
     processModel_ = new ProcessTableModel(processView);
     processView->setModel(processModel_);
@@ -215,46 +232,50 @@ void MainWindow::updateProcessList(QStringList& errors) {
     }
 }
 
-void MainWindow::updateNetworkUsage(QStringList &errors) {
+void MainWindow::updateNetworkUsage(QStringList& errors) {
     try {
-        const NetworkSnapshot currentSnapshot{std::chrono::steady_clock::now(), readNetworkInterfaces()};
+        NetworkSnapshot currentSnapshot{std::chrono::steady_clock::now(), readNetworkInterfaces()};
         const auto& interfaces = currentSnapshot.interfaces;
+        const auto* previous = previousNetworkSnapshot_ ? &*previousNetworkSnapshot_ : nullptr;
+        const auto elapsed = previous
+            ? currentSnapshot.sampledAt - previous->sampledAt
+            : std::chrono::steady_clock::duration::zero();
 
-        auto setUndefined = [&](const int r) {
-            networkTable_->setItem(r, 1, new QTableWidgetItem("N/A"));
-            networkTable_->setItem(r, 2, new QTableWidgetItem("N/A"));
-        };
-
-        networkTable_->setRowCount(interfaces.size());
-        for (int i = 0; i < interfaces.size(); ++i) {
-            networkTable_->setItem(i, 0,
-                new QTableWidgetItem(QString::fromStdWString(interfaces[i].name)));
-            if (!previousNetworkSnapshot_) {
-                setUndefined(i);
-                continue;
+        const auto rowCount = static_cast<int>(interfaces.size());
+        networkTable_->setRowCount(rowCount);
+        for (int row = 0; row < rowCount; ++row) {
+            const auto& interface = interfaces[row];
+            std::optional<NetworkRate> rate;
+            if (previous) {
+                const auto match = std::ranges::find(previous->interfaces,
+                    interface.luid, &NetworkInterfaceCounters::luid);
+                if (match != previous->interfaces.end()) {
+                    rate = calculateNetworkRate(*match, interface, elapsed);
+                }
             }
 
-            auto it = std::ranges::find(previousNetworkSnapshot_->interfaces,
-                interfaces[i].luid, &NetworkInterfaceCounters::luid);
-            if (it == previousNetworkSnapshot_->interfaces.end()) {
-                setUndefined(i);
-                continue;
-            }
-
-            const auto elapsed = currentSnapshot.sampledAt - previousNetworkSnapshot_->sampledAt;
-            const auto networkRate = calculateNetworkRate(
-                previousNetworkSnapshot_->interfaces[i], interfaces[i], elapsed);
-
-            networkTable_->setItem(i, 1, new QTableWidgetItem(
-                QString::number(networkRate->receivedBytesPerSecond / 1024.0, 'f', 1)));
-            networkTable_->setItem(i, 2, new QTableWidgetItem(
-                QString::number(networkRate->sentBytesPerSecond / 1024.0, 'f', 1)));
+            const bool hasTraffic = rate && (rate->receivedBytesPerSecond > 0.0
+                || rate->sentBytesPerSecond > 0.0);
+            auto* name = new QTableWidgetItem(QString::fromStdWString(interface.name));
+            name->setData(Qt::UserRole, hasTraffic);
+            networkTable_->setItem(row, 0, name);
+            networkTable_->setItem(row, 1, new QTableWidgetItem(
+                rate ? formatNetworkRate(rate->receivedBytesPerSecond) : QStringLiteral("N/A")));
+            networkTable_->setItem(row, 2, new QTableWidgetItem(
+                rate ? formatNetworkRate(rate->sentBytesPerSecond) : QStringLiteral("N/A")));
         }
 
-        previousNetworkSnapshot_ = currentSnapshot;
-    }
-    catch (const std::system_error& e) {
+        applyNetworkFilter(showAllNetworkInterfaces_->isChecked());
+        previousNetworkSnapshot_ = std::move(currentSnapshot);
+    } catch (const std::system_error& e) {
         errors.append(formatError("Network: %1 (Win32 0x%2)", e));
+    }
+}
+
+void MainWindow::applyNetworkFilter(bool showAll) {
+    for (int row = 0; row < networkTable_->rowCount(); ++row) {
+        const bool hasTraffic = networkTable_->item(row, 0)->data(Qt::UserRole).toBool();
+        networkTable_->setRowHidden(row, !showAll && !hasTraffic);
     }
 }
 
