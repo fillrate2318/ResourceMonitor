@@ -4,6 +4,7 @@
 #include <system_error>
 
 #include <QMainWindow>
+#include <ui_MainWindow.h>
 
 #include "../monitoring/windows/LogicalCpuUsageReader.h"
 #include "../monitoring/NetworkInterfaceCounters.h"

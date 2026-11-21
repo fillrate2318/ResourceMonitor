@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 #include "ProcessTableModel.h"
+#include "ui_MainWindow.h"
 
 #include <algorithm>
 #include <system_error>
@@ -37,7 +38,19 @@ namespace {
 }
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
-    auto* centralWidget = new QWidget(this);
+    Ui::MainWindow ui;
+    ui.setupUi(this);
+
+    connect(
+        ui.navigationList,
+        &QListWidget::currentRowChanged,
+        ui.stackedWidget,
+        &QStackedWidget::setCurrentIndex
+    );
+
+    ui.navigationList->setCurrentRow(0);
+
+    /*auto* centralWidget = new QWidget(this);
     auto* layout = new QVBoxLayout(centralWidget);
 
     cpuLabel_ = new QLabel(centralWidget);
@@ -96,7 +109,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     timer_->start(1000);
 
     updateStaticMetrics();
-    updateDynamicMetrics();
+    updateDynamicMetrics();*/
 }
 
 void MainWindow::updateStaticMetrics() {

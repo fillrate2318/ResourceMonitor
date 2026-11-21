@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/icons">
+        <file>../../..//Users/Roman/Downloads/icon_cpu.png</file>
+    </qresource>
+</RCC>
