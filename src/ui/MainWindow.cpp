@@ -7,6 +7,7 @@
 #include <utility>
 
 #include <QCheckBox>
+#include <QGraphicsColorizeEffect>
 #include <QLabel>
 #include <QTimer>
 #include <QStatusBar>

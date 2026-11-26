@@ -17,6 +17,7 @@ add_executable(ResourceMonitor src/main.cpp
         src/ui/MainWindow.cpp
         src/ui/MainWindow.h
         src/ui/MainWindow.ui
+        resources/resources.qrc
         src/monitoring/MemoryInfo.h
         src/monitoring/windows/MemoryInfoReader.h
         src/monitoring/windows/MemoryInfoReader.cpp
@@ -39,6 +40,8 @@ add_executable(ResourceMonitor src/main.cpp
         src/ui/ProcessTableModel.cpp
         src/ui/ProcessTableModel.h
 )
+
+set_target_properties(ResourceMonitor PROPERTIES AUTORCC ON)
 
 target_link_libraries(ResourceMonitor PRIVATE
         Qt6::Widgets Qt6::Core
