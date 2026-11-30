@@ -136,7 +136,7 @@
   QLineEdit:disabled, QCheckBox:disabled {
       color: #aebccc;
   }
-  QTableWidget {
+  QTableView {
       background: #171f2a;
       alternate-background-color: #1a2330;
       selection-background-color: #193e62;
@@ -335,14 +335,20 @@
                    <height>30</height>
                   </size>
                  </property>
+                 <property name="font">
+                  <font>
+                   <family>Segoe Fluent Icons</family>
+                   <pointsize>16</pointsize>
+                  </font>
+                 </property>
+                 <property name="styleSheet">
+                  <string notr="true">color: #46baff;</string>
+                 </property>
                  <property name="text">
-                  <string/>
+                  <string notr="true">&#xEEA1;</string>
                  </property>
-                 <property name="pixmap">
-                  <pixmap resource="../../resources/resources.qrc">:/icons/icons/icon_cpu.png</pixmap>
-                 </property>
-                 <property name="scaledContents">
-                  <bool>true</bool>
+                 <property name="alignment">
+                  <set>Qt::AlignmentFlag::AlignCenter</set>
                  </property>
                 </widget>
                </item>
@@ -508,14 +514,20 @@
                    <height>30</height>
                   </size>
                  </property>
+                 <property name="font">
+                  <font>
+                   <family>Segoe Fluent Icons</family>
+                   <pointsize>16</pointsize>
+                  </font>
+                 </property>
+                 <property name="styleSheet">
+                  <string notr="true">color: #56df86;</string>
+                 </property>
                  <property name="text">
-                  <string/>
+                  <string notr="true">&#xE7FB;</string>
                  </property>
-                 <property name="pixmap">
-                  <pixmap resource="../../resources/resources.qrc">:/icons/icons/icon_gpu.png</pixmap>
-                 </property>
-                 <property name="scaledContents">
-                  <bool>true</bool>
+                 <property name="alignment">
+                  <set>Qt::AlignmentFlag::AlignCenter</set>
                  </property>
                 </widget>
                </item>
@@ -678,14 +690,20 @@
                    <height>30</height>
                   </size>
                  </property>
+                 <property name="font">
+                  <font>
+                   <family>Segoe Fluent Icons</family>
+                   <pointsize>16</pointsize>
+                  </font>
+                 </property>
+                 <property name="styleSheet">
+                  <string notr="true">color: #c291ff;</string>
+                 </property>
                  <property name="text">
-                  <string/>
+                  <string notr="true">&#xEEA0;</string>
                  </property>
-                 <property name="pixmap">
-                  <pixmap resource="../../resources/resources.qrc">:/icons/icons/icon_ram.png</pixmap>
-                 </property>
-                 <property name="scaledContents">
-                  <bool>true</bool>
+                 <property name="alignment">
+                  <set>Qt::AlignmentFlag::AlignCenter</set>
                  </property>
                 </widget>
                </item>
@@ -841,14 +859,20 @@
                    <height>30</height>
                   </size>
                  </property>
+                 <property name="font">
+                  <font>
+                   <family>Segoe Fluent Icons</family>
+                   <pointsize>16</pointsize>
+                  </font>
+                 </property>
+                 <property name="styleSheet">
+                  <string notr="true">color: #ffd068;</string>
+                 </property>
                  <property name="text">
-                  <string/>
+                  <string notr="true">&#xEDA2;</string>
                  </property>
-                 <property name="pixmap">
-                  <pixmap resource="../../resources/resources.qrc">:/icons/icons/icon_ssd.png</pixmap>
-                 </property>
-                 <property name="scaledContents">
-                  <bool>true</bool>
+                 <property name="alignment">
+                  <set>Qt::AlignmentFlag::AlignCenter</set>
                  </property>
                 </widget>
                </item>
@@ -1014,21 +1038,27 @@
                    <height>30</height>
                   </size>
                  </property>
+                 <property name="font">
+                  <font>
+                   <family>Segoe MDL2 Assets</family>
+                   <pointsize>16</pointsize>
+                  </font>
+                 </property>
+                 <property name="styleSheet">
+                  <string notr="true">color: #3adddf;</string>
+                 </property>
                  <property name="text">
-                  <string/>
+                  <string notr="true">&#xE701;</string>
                  </property>
-                 <property name="pixmap">
-                  <pixmap resource="../../resources/resources.qrc">:/icons/icons/icon_ethernet.png</pixmap>
-                 </property>
-                 <property name="scaledContents">
-                  <bool>true</bool>
+                 <property name="alignment">
+                  <set>Qt::AlignmentFlag::AlignCenter</set>
                  </property>
                 </widget>
                </item>
                <item>
                 <widget class="QLabel" name="networkTitle">
                  <property name="text">
-                  <string>Network</string>
+                  <string>Wi-Fi</string>
                  </property>
                  <property name="role" stdset="0">
                   <string notr="true">sectionTitle</string>
@@ -1534,7 +1564,7 @@
             </layout>
            </item>
            <item>
-            <widget class="QTableWidget" name="processTable">
+            <widget class="QTableView" name="processTable">
              <property name="editTriggers">
               <set>QAbstractItemView::EditTrigger::NoEditTriggers</set>
              </property>
@@ -1549,9 +1579,6 @@
              </property>
              <property name="showGrid">
               <bool>false</bool>
-             </property>
-             <property name="rowCount">
-              <number>0</number>
              </property>
              <attribute name="horizontalHeaderDefaultSectionSize">
               <number>175</number>
@@ -1568,21 +1595,6 @@
              <attribute name="verticalHeaderDefaultSectionSize">
               <number>33</number>
              </attribute>
-             <column>
-              <property name="text">
-               <string>Name</string>
-              </property>
-             </column>
-             <column>
-              <property name="text">
-               <string>PID</string>
-              </property>
-             </column>
-             <column>
-              <property name="text">
-               <string>Threads</string>
-              </property>
-             </column>
             </widget>
            </item>
           </layout>

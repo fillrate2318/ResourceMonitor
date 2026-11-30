@@ -1,7 +1,10 @@
 #pragma once
 
+#include <chrono>
 #include <memory>
+#include <optional>
 #include <system_error>
+#include <vector>
 
 #include <QMainWindow>
 #include <ui_MainWindow.h>
@@ -14,9 +17,7 @@ struct NetworkSnapshot {
     std::vector<NetworkInterfaceCounters> interfaces;
 };
 
-class QLabel;
-class QCheckBox;
-class QTableWidget;
+class CpuUsageChart;
 class ProcessTableModel;
 class QTimer;
 
@@ -38,20 +39,15 @@ private:
     QString formatError(const char* format, const std::system_error& e) const;
     void setCpuNotAvailable();
 
+    Ui::MainWindow ui_;
+
     std::unique_ptr<LogicalCpuUsageReader> cpuUsageReader_;
+    CpuUsageChart* cpuUsageChart_ = nullptr;
 
     std::optional<NetworkSnapshot> previousNetworkSnapshot_;
 
-    QLabel* cpuLabel_ = nullptr;
-    QLabel* cpuTopologyLabel_ = nullptr;
-    QLabel* cpuFrequencyLabel_ = nullptr;
-    QLabel* memoryLabel_ = nullptr;
-
     ProcessTableModel* processModel_ = nullptr;
 
-    QTableWidget* logicalCpuTable_ = nullptr;
-    QTableWidget* networkTable_ = nullptr;
-    QCheckBox* showAllNetworkInterfaces_ = nullptr;
 
     QTimer* timer_ = nullptr;
 

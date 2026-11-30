@@ -17,6 +17,8 @@ add_executable(ResourceMonitor src/main.cpp
         src/ui/MainWindow.cpp
         src/ui/MainWindow.h
         src/ui/MainWindow.ui
+        src/ui/CpuUsageChart.cpp
+        src/ui/CpuUsageChart.h
         resources/resources.qrc
         src/monitoring/MemoryInfo.h
         src/monitoring/windows/MemoryInfoReader.h

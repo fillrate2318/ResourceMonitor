@@ -1,33 +1,25 @@
 #include "MainWindow.h"
+#include "CpuUsageChart.h"
 #include "ProcessTableModel.h"
-#include "ui_MainWindow.h"
 
 #include <algorithm>
-#include <system_error>
 #include <utility>
 
-#include <QCheckBox>
-#include <QGraphicsColorizeEffect>
-#include <QLabel>
+#include <QSortFilterProxyModel>
 #include <QTimer>
-#include <QStatusBar>
 #include <QVBoxLayout>
-#include <QWidget>
-#include <QTableWidget>
-#include <QAbstractItemView>
-#include <QTabWidget>
-#include <QTableView>
 
 #include "../monitoring/MemoryUsage.h"
-#include "../monitoring/windows/MemoryInfoReader.h"
-#include "../monitoring/windows/CpuTopologyReader.h"
+#include "../monitoring/NetworkRate.h"
 #include "../monitoring/windows/CpuFrequencyReader.h"
+#include "../monitoring/windows/CpuTopologyReader.h"
+#include "../monitoring/windows/MemoryInfoReader.h"
 #include "../monitoring/windows/NetworkInterfaceReader.h"
 #include "../monitoring/windows/ProcessListReader.h"
-#include "../monitoring/NetworkRate.h"
 
 namespace {
     constexpr double bytesPerGiB = 1073741824.0;
+    constexpr int refreshIntervalMs = 1000;
 
     QString formatNetworkRate(double bytesPerSecond) {
         const double kibibytesPerSecond = bytesPerSecond / 1024.0;
@@ -36,93 +28,70 @@ namespace {
         }
         return QString::number(kibibytesPerSecond, 'f', 1);
     }
+
+    QString formatMegabits(double bytesPerSecond) {
+        const double megabitsPerSecond = bytesPerSecond * 8.0 / 1'000'000.0;
+        if (megabitsPerSecond > 0.0 && megabitsPerSecond < 0.01) {
+            return QStringLiteral("<0.01");
+        }
+        return QString::number(megabitsPerSecond, 'f', 2);
+    }
 }
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
-    Ui::MainWindow ui;
-    ui.setupUi(this);
+    ui_.setupUi(this);
 
     connect(
-        ui.navigationList,
+        ui_.navigationList,
         &QListWidget::currentRowChanged,
-        ui.stackedWidget,
+        ui_.stackedWidget,
         &QStackedWidget::setCurrentIndex
     );
+    ui_.navigationList->setCurrentRow(0);
 
-    ui.navigationList->setCurrentRow(0);
+    auto* cpuChartLayout = new QVBoxLayout(ui_.cpuChart);
+    cpuChartLayout->setContentsMargins(2, 2, 2, 2);
+    cpuUsageChart_ = new CpuUsageChart(ui_.cpuChart);
+    cpuChartLayout->addWidget(cpuUsageChart_);
 
-    /*auto* centralWidget = new QWidget(this);
-    auto* layout = new QVBoxLayout(centralWidget);
+    auto* processFilter = new QSortFilterProxyModel(ui_.processTable);
+    processModel_ = new ProcessTableModel(processFilter);
+    processFilter->setSourceModel(processModel_);
+    processFilter->setFilterCaseSensitivity(Qt::CaseInsensitive);
+    processFilter->setFilterKeyColumn(-1);
+    ui_.processTable->setModel(processFilter);
+    ui_.processSearch->setEnabled(true);
+    connect(ui_.processSearch, &QLineEdit::textChanged,
+        processFilter, &QSortFilterProxyModel::setFilterFixedString);
 
-    cpuLabel_ = new QLabel(centralWidget);
-    cpuLabel_->setText("Collecting data…");
-    layout->addWidget(cpuLabel_);
-
-    cpuTopologyLabel_ = new QLabel(centralWidget);
-    layout->addWidget(cpuTopologyLabel_);
-
-    cpuFrequencyLabel_ = new QLabel(centralWidget);
-    layout->addWidget(cpuFrequencyLabel_);
-
-    memoryLabel_ = new QLabel(centralWidget);
-    layout->addWidget(memoryLabel_);
-
-    logicalCpuTable_ = new QTableWidget(1, 2, centralWidget);
-    logicalCpuTable_->setHorizontalHeaderLabels({"Logical processor", "Usage"});
-    logicalCpuTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    logicalCpuTable_->setItem(0, 0, new QTableWidgetItem("Collecting data…"));
-    layout->addWidget(logicalCpuTable_, 1);
-
-    auto* tabs = new QTabWidget(this);
-    tabs->addTab(centralWidget, "Overview");
-
-    auto* processView = new QTableView(tabs);
-    tabs->addTab(processView, "Processes");
-
-    auto* networkTab = new QWidget(tabs);
-    auto* networkLayout = new QVBoxLayout(networkTab);
-    showAllNetworkInterfaces_ = new QCheckBox("Show all interfaces", networkTab);
-    networkLayout->addWidget(showAllNetworkInterfaces_);
-
-    networkTable_ = new QTableWidget(0, 3, networkTab);
-    networkTable_->setHorizontalHeaderLabels(
-        {"Interface", "Receive (KiB/s)", "Send (KiB/s)"});
-    networkTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    networkLayout->addWidget(networkTable_, 1);
-    tabs->addTab(networkTab, "Network");
-    connect(showAllNetworkInterfaces_, &QCheckBox::toggled, this, &MainWindow::applyNetworkFilter);
-
-    processModel_ = new ProcessTableModel(processView);
-    processView->setModel(processModel_);
-
-    setCentralWidget(tabs);
+    ui_.showAllNetworkInterfaces->setEnabled(true);
+    connect(ui_.showAllNetworkInterfaces, &QCheckBox::toggled, this, &MainWindow::applyNetworkFilter);
 
     try {
         cpuUsageReader_ = std::make_unique<LogicalCpuUsageReader>();
-        logicalCpuInitError_.clear();
     } catch (const std::system_error& e) {
         setCpuNotAvailable();
         logicalCpuInitError_ = formatError("Logical CPU: %1 (PDH 0x%2)", e);
     }
 
+    updateStaticMetrics();
+    updateDynamicMetrics();
+
     timer_ = new QTimer(this);
     connect(timer_, &QTimer::timeout, this, &MainWindow::updateDynamicMetrics);
-    timer_->start(1000);
-
-    updateStaticMetrics();
-    updateDynamicMetrics();*/
+    timer_->start(refreshIntervalMs);
+    ui_.overviewStatus->setText(tr("Update every %1 s").arg(refreshIntervalMs / 1000));
 }
 
 void MainWindow::updateStaticMetrics() {
     try {
         const auto cpuTopology = readCpuTopology();
         topologyError_.clear();
-        cpuTopologyLabel_->setText(QString("Physical core count: %1\nLogical processor count: %2")
+        ui_.cpuTopology->setText(tr("%1 cores / %2 threads")
             .arg(cpuTopology.physicalCoreCount).arg(cpuTopology.logicalProcessorCount));
     } catch (const std::runtime_error& e) {
-        cpuTopologyLabel_->setText("CPU topology: N/A");
-        topologyError_ = QString("CPU topology failed: %1")
-            .arg(QString::fromLocal8Bit(e.what()));
+        ui_.cpuTopology->setText(tr("Topology unavailable"));
+        topologyError_ = tr("CPU topology failed: %1").arg(QString::fromLocal8Bit(e.what()));
     }
 }
 
@@ -132,7 +101,6 @@ void MainWindow::updateDynamicMetrics() {
     if (!topologyError_.isEmpty()) {
         errors.append(topologyError_);
     }
-
     if (!logicalCpuInitError_.isEmpty()) {
         errors.append(logicalCpuInitError_);
     }
@@ -143,33 +111,28 @@ void MainWindow::updateDynamicMetrics() {
     updateProcessList(errors);
     updateNetworkUsage(errors);
 
-    if (errors.isEmpty()) {
-        statusBar()->clearMessage();
-    } else {
-        statusBar()->showMessage(errors.join(" | "));
-    }
+    statusBar()->showMessage(errors.join(QStringLiteral(" | ")));
 }
 
 void MainWindow::updateMemoryUsage(QStringList& errors) {
     try {
         const auto memoryInfo = readMemoryInfo();
-        const auto memoryUsage = calculateMemoryUsage(memoryInfo);
-
-        if (!memoryUsage) {
-            memoryLabel_->setText("Memory usage: N/A");
-            errors.append(QString("Memory sampling returned invalid data"));
+        if (const auto usage = calculateMemoryUsage(memoryInfo)) {
+            const double totalGiB = memoryInfo.totalBytes / bytesPerGiB;
+            ui_.memoryValue->setText(tr("%1%").arg(usage->usagePercent, 0, 'f', 1));
+            ui_.memoryDetail->setText(tr("%1 / %2 GiB")
+                .arg(usage->usedBytes / bytesPerGiB, 0, 'f', 1).arg(totalGiB, 0, 'f', 1));
+            ui_.installedRamValue->setText(tr("%1 GiB").arg(totalGiB, 0, 'f', 1));
+            ui_.availableRamValue->setText(tr("%1 GiB").arg(memoryInfo.availableBytes / bytesPerGiB, 0, 'f', 1));
             return;
         }
-
-        memoryLabel_->setText(QString("RAM: %1 / %2 GiB (%3%)\nAvailable: %4 GiB")
-            .arg(memoryUsage->usedBytes / bytesPerGiB, 0, 'f', 1)
-            .arg(memoryInfo.totalBytes / bytesPerGiB, 0, 'f', 1)
-            .arg(memoryUsage->usagePercent, 0, 'f', 1)
-            .arg(memoryInfo.availableBytes / bytesPerGiB, 0, 'f', 1));
+        errors.append(tr("Memory sampling returned invalid data"));
     } catch (const std::system_error& e) {
-        memoryLabel_->setText("Memory usage: N/A");
-        errors.append(QString("Memory sampling failed: %1").arg(
-            QString::fromLocal8Bit(e.what())));
+        errors.append(tr("Memory sampling failed: %1").arg(QString::fromLocal8Bit(e.what())));
+    }
+
+    for (auto* label : {ui_.memoryValue, ui_.memoryDetail, ui_.installedRamValue, ui_.availableRamValue}) {
+        label->setText(tr("N/A"));
     }
 }
 
@@ -185,31 +148,8 @@ void MainWindow::updateLogicalCpuUsage(QStringList& errors) {
         }
 
         const auto total = sample->totalUsagePercent;
-        if (!total) {
-            cpuLabel_->setText("CPU usage: N/A");
-        } else {
-            cpuLabel_->setText(QString("CPU usage: %1%").arg(*total, 0, 'f', 1));
-        }
-
-        const auto& processors = sample->processors;
-        const bool showGroup = std::ranges::any_of(processors, [](const LogicalCpuUsage& cpu) {
-            return cpu.group != 0;
-        });
-        logicalCpuTable_->setRowCount(static_cast<int>(processors.size()));
-
-        int row = 0;
-        for (const auto& cpu : processors) {
-            const auto name = showGroup
-                ? QString("Group %1 / CPU %2").arg(cpu.group).arg(cpu.number)
-                : QString("CPU %1").arg(cpu.number);
-            const auto usage = cpu.usagePercent
-                ? QString("%1%").arg(*cpu.usagePercent, 0, 'f', 1)
-                : QString("N/A");
-
-            logicalCpuTable_->setItem(row, 0, new QTableWidgetItem(name));
-            logicalCpuTable_->setItem(row, 1, new QTableWidgetItem(usage));
-            ++row;
-        }
+        cpuUsageChart_->appendSample(total);
+        ui_.cpuValue->setText(total ? tr("%1%").arg(*total, 0, 'f', 1) : tr("N/A"));
     } catch (const std::system_error& e) {
         setCpuNotAvailable();
         errors.append(formatError("Logical CPU: %1 (PDH 0x%2)", e));
@@ -220,35 +160,54 @@ void MainWindow::updateCpuFrequency(QStringList& errors) {
     try {
         const auto freqs = readCpuFrequencies();
         if (freqs.empty()) {
-            cpuFrequencyLabel_->setText(QString("CPU Frequency: N/A"));
+            ui_.cpuFrequency->setText(tr("Frequency unavailable"));
             return;
         }
+
         const auto range = std::ranges::minmax(freqs);
-        if (range.min != range.max) {
-            cpuFrequencyLabel_->setText(QString("CPU Frequency: %1 GHz - %2 GHz")
-                .arg(range.min / 1000.0, 0, 'f', 2)
-                .arg(range.max / 1000.0, 0, 'f', 2));
+        if (range.min == range.max) {
+            ui_.cpuFrequency->setText(tr("%1 GHz").arg(range.min / 1000.0, 0, 'f', 2));
         } else {
-            cpuFrequencyLabel_->setText(QString("CPU Frequency: %1 GHz")
-                .arg(range.min / 1000.0, 0, 'f', 2));
+            ui_.cpuFrequency->setText(tr("%1–%2 GHz")
+                .arg(range.min / 1000.0, 0, 'f', 2).arg(range.max / 1000.0, 0, 'f', 2));
         }
     } catch (const std::system_error& e) {
-        cpuFrequencyLabel_->setText("CPU Frequency: N/A");
+        ui_.cpuFrequency->setText(tr("Frequency unavailable"));
         errors.append(formatError("CPU Frequency: %1 (NTSTATUS 0x%2)", e));
     }
 }
 
 void MainWindow::updateProcessList(QStringList& errors) {
     try {
-        processModel_->setProcesses(readProcesses());
+        auto processes = readProcesses();
+        qulonglong threadCount = 0;
+        for (const auto& process : processes) {
+            threadCount += process.threadCount;
+        }
+        ui_.threadCountValue->setText(QString::number(threadCount));
+        processModel_->setProcesses(std::move(processes));
     } catch (const std::system_error& e) {
+        ui_.threadCountValue->setText(tr("N/A"));
         errors.append(formatError("Processes: %1 (Win32 0x%2)", e));
     }
 }
 
 void MainWindow::updateNetworkUsage(QStringList& errors) {
+    std::optional<NetworkRate> wifiRate;
+    std::optional<NetworkRate> physicalRate;
+    bool hasActiveWiFi = false;
+    bool interfacesRead = false;
+    const auto addRate = [](std::optional<NetworkRate>& total, const NetworkRate& rate) {
+        if (!total) {
+            total = rate;
+            return;
+        }
+        total->receivedBytesPerSecond += rate.receivedBytesPerSecond;
+        total->sentBytesPerSecond += rate.sentBytesPerSecond;
+    };
     try {
         NetworkSnapshot currentSnapshot{std::chrono::steady_clock::now(), readNetworkInterfaces()};
+        interfacesRead = true;
         const auto& interfaces = currentSnapshot.interfaces;
         const auto* previous = previousNetworkSnapshot_ ? &*previousNetworkSnapshot_ : nullptr;
         const auto elapsed = previous
@@ -256,7 +215,7 @@ void MainWindow::updateNetworkUsage(QStringList& errors) {
             : std::chrono::steady_clock::duration::zero();
 
         const auto rowCount = static_cast<int>(interfaces.size());
-        networkTable_->setRowCount(rowCount);
+        ui_.networkTable->setRowCount(rowCount);
         for (int row = 0; row < rowCount; ++row) {
             const auto& interface = interfaces[row];
             std::optional<NetworkRate> rate;
@@ -268,42 +227,57 @@ void MainWindow::updateNetworkUsage(QStringList& errors) {
                 }
             }
 
+            const bool activePhysical = interface.isPhysical && interface.isUp;
+            const bool activeWiFi = activePhysical && interface.isWiFi;
+            hasActiveWiFi = hasActiveWiFi || activeWiFi;
+            if (rate && activePhysical) {
+                addRate(physicalRate, *rate);
+                if (activeWiFi) {
+                    addRate(wifiRate, *rate);
+                }
+            }
+
             const bool hasTraffic = rate && (rate->receivedBytesPerSecond > 0.0
                 || rate->sentBytesPerSecond > 0.0);
             auto* name = new QTableWidgetItem(QString::fromStdWString(interface.name));
             name->setData(Qt::UserRole, hasTraffic);
-            networkTable_->setItem(row, 0, name);
-            networkTable_->setItem(row, 1, new QTableWidgetItem(
-                rate ? formatNetworkRate(rate->receivedBytesPerSecond) : QStringLiteral("N/A")));
-            networkTable_->setItem(row, 2, new QTableWidgetItem(
-                rate ? formatNetworkRate(rate->sentBytesPerSecond) : QStringLiteral("N/A")));
+            ui_.networkTable->setItem(row, 0, name);
+            ui_.networkTable->setItem(row, 1, new QTableWidgetItem(
+                rate ? formatNetworkRate(rate->receivedBytesPerSecond) : tr("N/A")));
+            ui_.networkTable->setItem(row, 2, new QTableWidgetItem(
+                rate ? formatNetworkRate(rate->sentBytesPerSecond) : tr("N/A")));
         }
 
-        applyNetworkFilter(showAllNetworkInterfaces_->isChecked());
+        applyNetworkFilter(ui_.showAllNetworkInterfaces->isChecked());
         previousNetworkSnapshot_ = std::move(currentSnapshot);
     } catch (const std::system_error& e) {
         errors.append(formatError("Network: %1 (Win32 0x%2)", e));
     }
+
+    const auto setSummary = [this](QLabel* receive, QLabel* send, const std::optional<NetworkRate>& rate) {
+        receive->setText(rate ? formatMegabits(rate->receivedBytesPerSecond) : tr("N/A"));
+        send->setText(rate ? tr("Send %1 Mbps").arg(formatMegabits(rate->sentBytesPerSecond)) : tr("Send unavailable"));
+    };
+    setSummary(ui_.networkValue, ui_.networkSecondary, wifiRate);
+    setSummary(ui_.trafficValue, ui_.trafficSecondary, physicalRate);
+    ui_.networkDetail->setText(interfacesRead && !hasActiveWiFi ? tr("Disconnected") : tr("Receive (Mbps)"));
+    ui_.trafficDetail->setText(tr("Receive (Mbps)"));
+    ui_.trafficMeta->setText(tr("Physical adapters"));
 }
 
 void MainWindow::applyNetworkFilter(bool showAll) {
-    for (int row = 0; row < networkTable_->rowCount(); ++row) {
-        const bool hasTraffic = networkTable_->item(row, 0)->data(Qt::UserRole).toBool();
-        networkTable_->setRowHidden(row, !showAll && !hasTraffic);
+    for (int row = 0; row < ui_.networkTable->rowCount(); ++row) {
+        const bool hasTraffic = ui_.networkTable->item(row, 0)->data(Qt::UserRole).toBool();
+        ui_.networkTable->setRowHidden(row, !showAll && !hasTraffic);
     }
 }
 
 QString MainWindow::formatError(const char* format, const std::system_error& e) const {
     const auto code = QString::number(static_cast<quint32>(e.code().value()), 16).toUpper();
-    const auto message = QString(format)
-        .arg(QString::fromLocal8Bit(e.what()))
-        .arg(code);
-    return message;
+    return QString::fromUtf8(format).arg(QString::fromLocal8Bit(e.what()), code);
 }
 
 void MainWindow::setCpuNotAvailable() {
-    logicalCpuTable_->clearContents();
-    logicalCpuTable_->setRowCount(1);
-    logicalCpuTable_->setItem(0, 0, new QTableWidgetItem("Logical CPU usage: N/A"));
-    cpuLabel_->setText("CPU usage: N/A");
+    cpuUsageChart_->appendSample(std::nullopt);
+    ui_.cpuValue->setText(tr("N/A"));
 }

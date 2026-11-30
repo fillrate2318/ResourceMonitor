@@ -5,6 +5,7 @@
 
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
+#include <ipifcons.h>
 
 std::vector<NetworkInterfaceCounters> readNetworkInterfaces() {
     MIB_IF_TABLE2* rawTable = nullptr;
@@ -20,7 +21,23 @@ std::vector<NetworkInterfaceCounters> readNetworkInterfaces() {
 
     for (ULONG index = 0; index < table->NumEntries; ++index) {
         const auto& row = table->Table[index];
-        interfaces.push_back({row.InterfaceLuid.Value, row.Alias, row.InOctets, row.OutOctets});
+        const auto& flags = row.InterfaceAndOperStatusFlags;
+        if (flags.FilterInterface) {
+            continue;
+        }
+
+        const bool isWiFi = row.Type == IF_TYPE_IEEE80211
+            || row.PhysicalMediumType == NdisPhysicalMediumWirelessLan
+            || row.PhysicalMediumType == NdisPhysicalMediumNative802_11;
+        interfaces.push_back({
+            .luid = row.InterfaceLuid.Value,
+            .name = row.Alias,
+            .receivedBytes = row.InOctets,
+            .sentBytes = row.OutOctets,
+            .isPhysical = flags.HardwareInterface != 0,
+            .isWiFi = isWiFi,
+            .isUp = row.OperStatus == IfOperStatusUp,
+        });
     }
 
     return interfaces;
