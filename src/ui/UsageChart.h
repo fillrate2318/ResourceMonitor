@@ -4,11 +4,12 @@
 #include <deque>
 #include <optional>
 
+#include <QColor>
 #include <QWidget>
 
-class CpuUsageChart final : public QWidget {
+class UsageChart final : public QWidget {
 public:
-    explicit CpuUsageChart(QWidget* parent = nullptr);
+    UsageChart(QColor accent, const QString& description, QWidget* parent = nullptr);
 
     void appendSample(std::optional<double> usagePercent);
 
@@ -23,5 +24,6 @@ private:
         std::optional<double> usagePercent;
     };
 
+    QColor accent_;
     std::deque<Sample> samples_;
 };

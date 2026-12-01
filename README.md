@@ -4,17 +4,17 @@ ResourceMonitor is a desktop system resource monitor for Windows built with C++2
 
 ## Features
 
-- **Overview** shows current CPU usage and frequency, CPU usage over the last 60 seconds, physical core and logical processor counts, RAM usage, and Wi-Fi traffic.
+- **Overview** shows current CPU and GPU usage, 60-second usage charts for both, CPU frequency, physical core and logical processor counts, RAM usage, and Wi-Fi traffic. GPU usage is the utilization of the busiest engine across all adapters with available Windows performance counters. The GPU card shows the model of the adapter reporting that usage.
 - **Processes** lists running processes by name, PID, and thread count. The search box filters all three columns without regard to case.
 - **Network** shows combined receive and send rates for active physical adapters, along with rates for individual interfaces. By default, the table shows interfaces with traffic. Select **Show all interfaces** to see every interface.
 
-The GPU and disk cards and the memory and network charts are currently placeholders.
+The disk card and the memory and network charts are currently placeholders.
 
 ## Screenshots
 
 ### Overview
 
-![Overview of CPU load, memory usage, and Wi-Fi traffic](docs/screenshots/overview.png)
+![Overview of CPU and GPU load, memory usage, and Wi-Fi traffic](docs/screenshots/overview.png)
 
 ### Processes
 

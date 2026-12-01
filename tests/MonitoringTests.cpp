@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "monitoring/CpuUsage.h"
+#include "monitoring/GpuUsage.h"
 #include "monitoring/MemoryUsage.h"
 #include "monitoring/NetworkRate.h"
 
@@ -56,6 +57,41 @@ namespace {
         {"Unchanged user", {100, 200, 300}, {125, 300, 300}, 75.0},
         {"Fractional load", {100, 200, 300}, {102, 202, 301}, 100.0 / 3.0},
     };
+}
+
+namespace {
+    bool testGpuUsage() {
+        constexpr GpuEngineUsage activeEngines[] = {
+            {L"pid_1_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 25.0},
+            {L"pid_2_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 30.0},
+            {L"pid_3_luid_0x0_0x1_phys_0_eng_1_engtype_3D", 45.0},
+            {L"pid_4_luid_0x0_0x1_phys_1_eng_0_engtype_3D", 40.0},
+            {L"pid_5_luid_0xFEDCBA98_0x2_phys_0_eng_0_engtype_3D", 40.0},
+        };
+        constexpr GpuEngineUsage saturatedEngine[] = {
+            {L"pid_1_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 60.0},
+            {L"pid_2_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 42.0},
+        };
+        constexpr GpuEngineUsage invalidEngines[] = {
+            {L"pid_1_luid_0x0_0x1_phys_0_eng_0_engtype_3D", -1.0},
+            {L"pid_2_luid_0x0_0x1_phys_0_eng_0_engtype_3D", std::numeric_limits<double>::quiet_NaN()},
+            {L"_Total", 100.0},
+        };
+        constexpr GpuEngineUsage idleEngine[] = {{L"pid_1_luid_0x0_0x1_phys_0_eng_0_engtype_3D", 0.0}};
+
+        if (calculateGpuUsage(activeEngines) == GpuUsage{55.0, GpuAdapterId{0, 1}}
+                && calculateGpuUsage(std::span{activeEngines}.last<1>())
+                    == GpuUsage{40.0, GpuAdapterId{0xFEDCBA98, 2}}
+                && calculateGpuUsage(saturatedEngine) == GpuUsage{100.0, GpuAdapterId{0, 1}}
+                && calculateGpuUsage(idleEngine) == GpuUsage{0.0, GpuAdapterId{0, 1}}
+                && !calculateGpuUsage(invalidEngines)
+                && !calculateGpuUsage({})) {
+            return true;
+        }
+
+        std::cerr << "FAIL: GPU engine aggregation\n";
+        return false;
+    }
 }
 
 namespace {
@@ -174,6 +210,10 @@ int main() {
         if (!testCpuUsage(testCase)) {
             failed++;
         }
+    }
+
+    if (!testGpuUsage()) {
+        failed++;
     }
 
     for (const auto& testCase : memoryUsageCases) {

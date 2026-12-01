@@ -1,4 +1,4 @@
-#include "CpuUsageChart.h"
+#include "UsageChart.h"
 
 #include <cmath>
 
@@ -10,14 +10,14 @@ namespace {
     constexpr auto historyDuration = std::chrono::seconds(60);
 }
 
-CpuUsageChart::CpuUsageChart(QWidget* parent) : QWidget(parent) {
-    const auto description = tr("CPU usage over the last %1 seconds (0–100%)").arg(historyDuration.count());
-    setObjectName(QStringLiteral("cpuUsageChart"));
-    setAccessibleName(description);
-    setToolTip(description);
+UsageChart::UsageChart(QColor accent, const QString& description, QWidget* parent)
+    : QWidget(parent), accent_(accent) {
+    const auto label = description.arg(historyDuration.count());
+    setAccessibleName(label);
+    setToolTip(label);
 }
 
-void CpuUsageChart::appendSample(std::optional<double> usagePercent) {
+void UsageChart::appendSample(std::optional<double> usagePercent) {
     if (usagePercent && (!std::isfinite(*usagePercent) || *usagePercent < 0.0 || *usagePercent > 100.0)) {
         usagePercent.reset();
     }
@@ -32,24 +32,23 @@ void CpuUsageChart::appendSample(std::optional<double> usagePercent) {
     update();
 }
 
-void CpuUsageChart::paintEvent(QPaintEvent*) {
+void UsageChart::paintEvent(QPaintEvent*) {
     const auto plot = QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0);
     if (samples_.empty() || plot.isEmpty()) {
         return;
     }
 
-    const QColor accent(70, 186, 255);
     QLinearGradient fill(plot.topLeft(), plot.bottomLeft());
-    auto topColor = accent;
+    auto topColor = accent_;
     topColor.setAlpha(100);
-    auto bottomColor = accent;
+    auto bottomColor = accent_;
     bottomColor.setAlpha(28);
     fill.setColorAt(0.0, topColor);
     fill.setColorAt(1.0, bottomColor);
 
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(QPen(accent, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setPen(QPen(accent_, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
 
     QPolygonF segment;
     const auto drawSegment = [&] {

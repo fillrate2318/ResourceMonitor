@@ -1,6 +1,6 @@
 #include "MainWindow.h"
-#include "CpuUsageChart.h"
 #include "ProcessTableModel.h"
+#include "UsageChart.h"
 
 #include <algorithm>
 #include <utility>
@@ -20,6 +20,15 @@
 namespace {
     constexpr double bytesPerGiB = 1073741824.0;
     constexpr int refreshIntervalMs = 1000;
+
+    UsageChart* addUsageChart(QWidget* frame, QColor accent, const QString& description, const QString& name) {
+        auto* layout = new QVBoxLayout(frame);
+        layout->setContentsMargins(2, 2, 2, 2);
+        auto* chart = new UsageChart(accent, description, frame);
+        chart->setObjectName(name);
+        layout->addWidget(chart);
+        return chart;
+    }
 
     QString formatNetworkRate(double bytesPerSecond) {
         const double kibibytesPerSecond = bytesPerSecond / 1024.0;
@@ -49,10 +58,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     );
     ui_.navigationList->setCurrentRow(0);
 
-    auto* cpuChartLayout = new QVBoxLayout(ui_.cpuChart);
-    cpuChartLayout->setContentsMargins(2, 2, 2, 2);
-    cpuUsageChart_ = new CpuUsageChart(ui_.cpuChart);
-    cpuChartLayout->addWidget(cpuUsageChart_);
+    cpuUsageChart_ = addUsageChart(ui_.cpuChart, QColor(70, 186, 255),
+        tr("CPU usage over the last %1 seconds (0–100%)"), QStringLiteral("cpuUsageChart"));
+    gpuUsageChart_ = addUsageChart(ui_.gpuChart, QColor(86, 223, 134),
+        tr("GPU usage over the last %1 seconds (0–100%)"), QStringLiteral("gpuUsageChart"));
 
     auto* processFilter = new QSortFilterProxyModel(ui_.processTable);
     processModel_ = new ProcessTableModel(processFilter);
@@ -72,6 +81,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     } catch (const std::system_error& e) {
         setCpuNotAvailable();
         logicalCpuInitError_ = formatError("Logical CPU: %1 (PDH 0x%2)", e);
+    }
+
+    try {
+        gpuUsageReader_ = std::make_unique<GpuUsageReader>();
+    } catch (const std::system_error& e) {
+        gpuInitError_ = formatError("GPU usage: %1 (PDH 0x%2)", e);
     }
 
     updateStaticMetrics();
@@ -108,6 +123,7 @@ void MainWindow::updateDynamicMetrics() {
     updateMemoryUsage(errors);
     updateLogicalCpuUsage(errors);
     updateCpuFrequency(errors);
+    updateGpuUsage(errors);
     updateProcessList(errors);
     updateNetworkUsage(errors);
 
@@ -174,6 +190,29 @@ void MainWindow::updateCpuFrequency(QStringList& errors) {
     } catch (const std::system_error& e) {
         ui_.cpuFrequency->setText(tr("Frequency unavailable"));
         errors.append(formatError("CPU Frequency: %1 (NTSTATUS 0x%2)", e));
+    }
+}
+
+void MainWindow::updateGpuUsage(QStringList& errors) {
+    std::optional<GpuUsageSample> sample;
+    if (gpuUsageReader_) {
+        try {
+            sample = gpuUsageReader_->sample();
+        } catch (const std::system_error& e) {
+            errors.append(formatError("GPU usage: %1 (PDH 0x%2)", e));
+        }
+    } else {
+        errors.append(gpuInitError_);
+    }
+
+    const auto usage = sample ? std::optional{sample->usagePercent} : std::nullopt;
+    ui_.gpuValue->setText(usage ? tr("%1%").arg(*usage, 0, 'f', 1) : tr("N/A"));
+    gpuUsageChart_->appendSample(usage);
+
+    if (sample) {
+        const auto model = QString::fromStdWString(sample->adapterName);
+        ui_.gpuUsageDetail->setText(model.isEmpty() ? tr("Model unavailable") : model);
+        ui_.gpuUsageDetail->setToolTip(model);
     }
 }
 

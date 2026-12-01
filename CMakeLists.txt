@@ -17,8 +17,12 @@ add_executable(ResourceMonitor src/main.cpp
         src/ui/MainWindow.cpp
         src/ui/MainWindow.h
         src/ui/MainWindow.ui
-        src/ui/CpuUsageChart.cpp
-        src/ui/CpuUsageChart.h
+        src/ui/UsageChart.cpp
+        src/ui/UsageChart.h
+        src/monitoring/GpuUsage.cpp
+        src/monitoring/GpuUsage.h
+        src/monitoring/windows/GpuUsageReader.cpp
+        src/monitoring/windows/GpuUsageReader.h
         resources/resources.qrc
         src/monitoring/MemoryInfo.h
         src/monitoring/windows/MemoryInfoReader.h
@@ -48,6 +52,7 @@ set_target_properties(ResourceMonitor PROPERTIES AUTORCC ON)
 target_link_libraries(ResourceMonitor PRIVATE
         Qt6::Widgets Qt6::Core
         pdh
+        dxgi
         PowrProf
         Iphlpapi
 )
@@ -56,6 +61,7 @@ enable_testing()
 
 add_executable(MonitoringTests tests/MonitoringTests.cpp
         src/monitoring/CpuUsage.cpp
+        src/monitoring/GpuUsage.cpp
         src/monitoring/MemoryUsage.cpp
         src/monitoring/NetworkRate.cpp
         src/monitoring/ProcessInfo.h
